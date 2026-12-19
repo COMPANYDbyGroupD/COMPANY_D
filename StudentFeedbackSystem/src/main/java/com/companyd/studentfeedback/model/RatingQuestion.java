@@ -20,14 +20,7 @@ public class RatingQuestion extends Question {
     protected RatingQuestion() {
     }
 
-    /**
-     * Creates a rating question.
-     *
-     * @param prompt       text shown to students
-     * @param section      section heading
-     * @param mandatory    whether an answer is required
-     * @param displayOrder position in the form
-     */
+    
     public RatingQuestion(String prompt, String section, boolean mandatory, int displayOrder) {
         super(prompt, section, mandatory, displayOrder);
     }
