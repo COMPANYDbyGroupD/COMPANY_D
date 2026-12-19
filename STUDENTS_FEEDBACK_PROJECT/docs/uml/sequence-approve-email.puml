@@ -1,0 +1,41 @@
+@startuml sequence-approve-email
+title UC10 + UC12 Dean approves, report emailed
+' Branch: feature/d1-system-design (De Silva)
+actor Dean
+participant "dean.html" as UI
+participant DeanServlet
+participant ApprovalService
+participant Report
+participant ReportService
+participant AuditService
+participant EmailDeliveryService
+participant "EmailSender\n<<Runnable, own thread>>" as Sender
+participant NotificationService
+participant AlertService
+
+Dean -> UI : tick reports, Approve
+UI -> DeanServlet : POST /api/dean/reports/approve reportIds=...
+DeanServlet -> DeanServlet : checkAccess(): role DEAN?
+DeanServlet -> ApprovalService : approve(ids, dean)
+loop each id
+  ApprovalService -> Report : moveTo(APPROVED)\n(InvalidStatusTransitionException if not PENDING_APPROVAL)
+  ApprovalService -> ReportService : writeFiles(report)\n(cover shows Dean + date)
+  ApprovalService -> AuditService : log(PENDING_APPROVAL -> APPROVED)
+  ApprovalService -> EmailDeliveryService : sendReport(report, ...)\nonly AFTER the report is saved
+  EmailDeliveryService -> EmailDeliveryService : status == APPROVED?\nelse ReportNotApprovedException
+  EmailDeliveryService ->> Sender : new Thread(sender).start()
+end
+DeanServlet --> UI : 200 "approved, emails are being sent"
+loop attempt 1..mail.max-attempts
+  Sender -> NotificationService : send(licEmail, subject, body, pdf)
+  alt success
+    Sender -> Sender : SENT
+  else EmailDeliveryException
+    Sender -> Sender : RETRYING, Thread.sleep(delay)
+  end
+end
+opt every attempt failed
+  Sender -> Sender : FAILED
+  Sender -> AlertService : raise(EMAIL_FAILED)
+end
+@enduml

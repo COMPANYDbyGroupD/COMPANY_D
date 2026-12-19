@@ -1,0 +1,42 @@
+@startuml sequence-submit-feedback
+title UC1 Submit anonymous feedback
+' Branch: feature/d1-system-design (De Silva)
+actor Student
+participant "student.html\n(student.js)" as UI
+participant FeedbackServlet
+participant FeedbackService
+participant Question
+participant AccessCodeService
+database "MySQL / H2" as DB
+
+Student -> UI : scan QR, open link
+UI -> FeedbackServlet : GET /api/feedback/sessions/{token}
+FeedbackServlet -> FeedbackService : findSession(token)
+FeedbackService -> DB : SELECT session by public_token
+FeedbackServlet --> UI : JSON: module, LIC, semester, questions
+Student -> UI : enter code + answers, Submit
+UI -> FeedbackServlet : POST accessCode, q1001=4, q1006=Mostly ...
+FeedbackServlet -> FeedbackService : submit(token, code, answers)
+activate FeedbackService
+FeedbackService -> FeedbackService : isOpen(session)?\nelse SessionClosedException (403)
+loop each question
+  FeedbackService -> Question : validate(answer)\n(each subclass checks its own type)
+end
+alt validation errors
+  FeedbackService --> FeedbackServlet : ValidationException (code NOT used)
+  FeedbackServlet --> UI : 400 + fieldErrors
+else valid
+  FeedbackService -> AccessCodeService : redeem(sessionId, code)\n<<synchronized>>
+  AccessCodeService -> DB : SELECT by SHA-256 hash
+  AccessCodeService -> DB : UPDATE used = TRUE WHERE id = ? AND used = FALSE
+  alt already used
+    AccessCodeService --> FeedbackService : DuplicateSubmissionException
+    FeedbackServlet --> UI : 409
+  else first use
+    FeedbackService -> DB : INSERT response (random UUID, DATE only) + answers\n(one transaction, no link to the code)
+    FeedbackServlet --> UI : 201
+    UI -> Student : confirmation.html
+  end
+end
+deactivate FeedbackService
+@enduml
