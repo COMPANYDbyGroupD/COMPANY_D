@@ -1,0 +1,263 @@
+@startuml class-diagram
+' EC2493 Anonymous Student Feedback System - Company-D (plain Java version)
+' Branch: feature/d1-system-design (De Silva)
+' Render at https://www.plantuml.com/plantuml or with a PlantUML plugin
+hide empty members
+skinparam classAttributeIconSize 0
+
+package model {
+  abstract class User {
+    - id : long
+    - username : String
+    - passwordHash : String
+    - fullName : String
+    - email : String
+    - active : boolean
+    + {abstract} getRole() : Role
+    + {abstract} getHomePage() : String
+  }
+  class Administrator
+  class Dean
+  class LecturerInCharge {
+    - department : String
+    + getSurname() : String
+  }
+  User <|-- Administrator
+  User <|-- Dean
+  User <|-- LecturerInCharge
+
+  abstract class Question {
+    - id : long
+    - prompt : String
+    - section : String
+    - mandatory : boolean
+    - displayOrder : int
+    - active : boolean
+    + {abstract} getType() : QuestionType
+    # {abstract} checkAnswer(a : Answer) : String
+    + validate(a : Answer) : String {final}
+  }
+  class RatingQuestion
+  class MultipleChoiceQuestion {
+    - options : ArrayList<String>
+  }
+  class TextQuestion
+  Question <|-- RatingQuestion
+  Question <|-- MultipleChoiceQuestion
+  Question <|-- TextQuestion
+
+  class CourseModule {
+    - code : String {final}
+    - name : String
+    - level : int
+  }
+  class Semester {
+    - name : String
+    - startDate : LocalDate
+    - endDate : LocalDate
+    + getFileCode() : String
+  }
+  class FeedbackSession {
+    - publicToken : String
+    - moduleCode : String
+    - lecturerId : long
+    - semesterId : long
+    - openDate : LocalDate
+    - closeDate : LocalDate
+    - enrolment : int
+    - status : SessionStatus
+    - questionIds : ArrayList<Long>
+    + isAcceptingOn(day : LocalDate) : boolean
+    + close() : void
+  }
+  class AccessCode {
+    - sessionId : long
+    - codeHash : String <<SHA-256>>
+    - used : boolean
+  }
+  class FeedbackResponse {
+    - id : String <<UUID>>
+    - sessionId : long
+    - submittedDate : LocalDate
+    + getAnswerFor(questionId : long) : Answer
+  }
+  class Answer {
+    - questionId : long
+    - rating : Integer
+    - option : String
+    - text : String
+    + isEmpty() : boolean
+  }
+  class Report {
+    - sessionId : long
+    - status : ReportStatus
+    - responseCount : int
+    - overallScore : double
+    - pdfPath : String
+    - htmlPath : String
+    - decidedBy : String
+    - decisionDate : LocalDateTime
+    - deanComment : String
+    + moveTo(next : ReportStatus) : void
+  }
+  enum ReportStatus {
+    DRAFT
+    PENDING_APPROVAL
+    APPROVED
+    REJECTED
+    + canMoveTo(next : ReportStatus) : boolean
+  }
+  enum Role {
+    ADMIN
+    DEAN
+    LIC
+  }
+  class EmailDelivery {
+    - reportId : long
+    - recipient : String
+    - status : DeliveryStatus
+    - attempts : int
+    - lastError : String
+    + recordAttempt(when : LocalDateTime) : void
+  }
+  class AuditEntry <<immutable>>
+  class AdminAlert
+
+  FeedbackSession "*" --> "1" CourseModule : moduleCode
+  FeedbackSession "*" --> "1" LecturerInCharge : lecturerId
+  FeedbackSession "*" --> "1" Semester : semesterId
+  FeedbackSession "*" --> "1..*" Question : questionIds
+  AccessCode "*" --> "1" FeedbackSession
+  FeedbackResponse "*" --> "1" FeedbackSession
+  FeedbackResponse "1" *-- "1..*" Answer
+  Report "*" --> "1" FeedbackSession
+  Report --> ReportStatus
+  EmailDelivery "*" --> "1" Report
+  note "No link between AccessCode\nand FeedbackResponse\n(anonymity design)" as N1
+  AccessCode .. N1
+  N1 .. FeedbackResponse
+}
+
+package exception {
+  abstract class FeedbackException {
+    + {abstract} getStatus() : int
+  }
+  FeedbackException <|-- ValidationException
+  FeedbackException <|-- DuplicateSubmissionException
+  FeedbackException <|-- InvalidAccessCodeException
+  FeedbackException <|-- SessionClosedException
+  FeedbackException <|-- InsufficientResponsesException
+  FeedbackException <|-- InvalidStatusTransitionException
+  FeedbackException <|-- ReportNotApprovedException
+  FeedbackException <|-- NotFoundException
+  class EmailDeliveryException
+}
+
+package repository {
+  interface UserRepository
+  interface QuestionRepository
+  interface SessionRepository
+  interface AccessCodeRepository {
+    + find(sessionId, hash) : AccessCode
+    + markUsed(id) : boolean
+  }
+  interface ResponseRepository
+  interface ReportRepository
+  class Database {
+    + getConnection() : Connection
+    + createTables() : void
+  }
+  UserRepository <|.. JdbcUserRepository
+  AccessCodeRepository <|.. JdbcAccessCodeRepository
+  ResponseRepository <|.. JdbcResponseRepository
+  ReportRepository <|.. JdbcReportRepository
+  JdbcUserRepository --> Database
+  note "11 interfaces, each with a Jdbc... class\n(and an InMemory... class in the tests)" as N2
+}
+
+package analysis {
+  interface AnalysisStrategy {
+    + analyse(q : Question, answers : ArrayList<Answer>) : QuestionResult
+  }
+  AnalysisStrategy <|.. RatingAnalysis
+  AnalysisStrategy <|.. ChoiceAnalysis
+  AnalysisStrategy <|.. TextAnalysis
+  class AnalysisService {
+    - strategies : HashMap<QuestionType, AnalysisStrategy>
+    + analyse(questions, responses, enrolment) : AnalysisResult
+  }
+  class Statistics <<static>> {
+    + {static} mean(int[]) : double
+    + {static} median(int[]) : double
+    + {static} mode(int[]) : int
+    + {static} standardDeviation(int[]) : double
+  }
+  class CommentAnalyzer {
+    + tag(comment) : Sentiment
+    + topKeywords(comments, limit) : LinkedHashMap
+  }
+  AnalysisService o--> "3" AnalysisStrategy
+  AnalysisService --> CommentAnalyzer
+  RatingAnalysis ..> Statistics
+}
+
+package report {
+  interface ReportGenerator {
+    + getExtension() : String
+    + write(data : ReportData, file : File) : void
+  }
+  ReportGenerator <|.. PdfReportGenerator
+  ReportGenerator <|.. HtmlReportGenerator
+  PdfReportGenerator --> ChartMaker
+  HtmlReportGenerator --> ChartMaker
+}
+
+package notification {
+  interface NotificationService {
+    + send(to, subject, body, file) : void
+  }
+  NotificationService <|.. SmtpNotificationService
+  class EmailSender <<Runnable>>
+  EmailSender --> NotificationService
+}
+
+package service {
+  class FeedbackService
+  class AccessCodeService {
+    + generate(sessionId, count) : ArrayList<String>
+    + redeem(sessionId, code) : long <<synchronized>>
+  }
+  class ReportService
+  class ApprovalService
+  class SessionService
+  class SessionCloser <<Thread>>
+  class EmailDeliveryService
+  class QuestionFactory <<factory>>
+  FeedbackService --> AccessCodeService
+  ReportService --> AnalysisService
+  ReportService o--> "*" ReportGenerator
+  ApprovalService --> ReportService
+  ApprovalService --> EmailDeliveryService
+  EmailDeliveryService ..> EmailSender : starts thread
+  SessionCloser --> SessionService
+}
+
+package web {
+  abstract class BaseServlet {
+    # handleGet(req, resp) : void
+    # handlePost(req, resp) : void
+    # checkAccess(req) : void
+  }
+  abstract class StaffServlet {
+    # {abstract} requiredRole() : Role
+  }
+  HttpServlet <|-- BaseServlet
+  BaseServlet <|-- FeedbackServlet
+  BaseServlet <|-- StaffServlet
+  StaffServlet <|-- AdminSessionServlet
+  StaffServlet <|-- DeanServlet
+  StaffServlet <|-- LecturerServlet
+  FeedbackServlet --> FeedbackService
+  DeanServlet --> ApprovalService
+}
+@enduml

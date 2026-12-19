@@ -1,0 +1,11 @@
+target/
+data/
+reports/
+*.log
+.idea/
+*.iml
+nbproject/private/
+.vscode/
+.env
+config.properties
+!src/main/resources/config.properties
