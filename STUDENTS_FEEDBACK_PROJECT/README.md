@@ -1,109 +1,279 @@
-# Anonymous Student Feedback System (EC2493, Company-D)
 
-Students give anonymous feedback on a module from their phone. The system analyses the answers,
-makes a PDF report, the Dean approves it, and the report is emailed to the Lecturer in Charge.
+# Anonymous Student Feedback System
 
-The Java code uses the OOP techniques from our lectures: classes and objects, encapsulation,
-inheritance, abstract classes, interfaces, polymorphism, `static` and `final`, packages, arrays,
-enums, exceptions, threads and `synchronized`. The only annotation in the main code is `@Override`.
-Libraries are used only where the brief allows them (web server, database driver, email, PDF, charts).
+**EC2493 – Object Oriented Programming**  
+**Company D – Groups D1 and D2**
 
-## Run it (NetBeans)
+## Project Overview
 
-1. Install **JDK 17 or newer** (JDK 21 or 26 is fine).
-2. **File > Open Project** and choose this folder (the one with `pom.xml`). Wait for the libraries to download.
-3. Right-click the project, then **Run**. The main class is `com.companyd.feedback.Main`.
-4. When the Output window says `Student Feedback System is running`, open <http://localhost:8080>.
+The Anonymous Student Feedback System allows students to provide anonymous feedback about their academic modules.
 
-Without NetBeans: `mvn compile exec:java`. To make one runnable file: `mvn clean package`, then
-`java -jar target/studentfeedback-1.0.0.jar`.
+The system collects feedback, analyses student responses, generates PDF reports, and allows the Dean to approve reports before sending them to the Lecturer in Charge.
 
-### Demo logins (sample data)
+## Main Features
 
-| Role | Username | Password |
-|---|---|---|
-| Administrator | `admin` | `Admin@2026` |
-| Dean | `dean` | `Dean@2026` |
-| Lecturer in Charge | `lic.perera` | `Lic@2026` |
+- Anonymous student feedback submission
+- Student access code and QR code generation
+- Feedback session management
+- Question management
+- Statistical analysis of student responses
+- Student comment analysis
+- PDF report generation
+- Report approval by the Dean
+- Email notifications
+- Role-based staff access
+- Database management
 
-Students do not log in. Open the student link from **Admin > Sessions > Codes and QR** and use a code
-from `docs/demo-access-codes.txt`. Delete the `data` folder to start again with fresh sample data.
+## Technologies Used
 
-### Use MySQL instead of the demo database
-
-Edit `src/main/resources/config.properties`: comment the H2 lines and use the MySQL lines, or give
-the settings when starting. In NetBeans: **Project Properties > Run > VM Options**:
-
-```
--DDB_URL=jdbc:mysql://localhost:3306/student_feedback?createDatabaseIfNotExist=true&serverTimezone=Asia/Colombo -DDB_USERNAME=root -DDB_PASSWORD=
-```
-
-The program creates the tables itself. `database/schema-mysql.sql` shows them, and
-`database/sample-data.sql` loads 30 sample responses. Never commit real passwords.
-
-### Tests
-
-Right-click the project, then **Test** (or `mvn test`). The coverage report is made by `mvn verify` in
-`target/site/jacoco/index.html`. The tests use in-memory repositories and a fake mailer, so they do not
-need MySQL or a mail server.
-
-## How the code is organised
-
-| Package | What it does | Branch (owner) |
-|---|---|---|
-| `Main`, `config`, `web/WebServer` | Starts the program, reads `config.properties`, creates every object, starts Tomcat | feature/d1-architecture (Amarasinghe) |
-| `model` | Domain classes: `User` > `Administrator`/`Dean`/`LecturerInCharge`, `Question` > `RatingQuestion`/`MultipleChoiceQuestion`/`TextQuestion`, `FeedbackSession`, `Report`... | feature/d1-domain-model (Galabada) |
-| `repository` | 11 repository interfaces and their JDBC classes, `Database`, `db/schema.sql` | feature/d1-persistence (Edirisinghe) |
-| `exception`, `web/BaseServlet`, `web/FeedbackServlet`, `web/Json*` | Our own exceptions, the student API | feature/d1-student-controller (Senarathna) |
-| `service/AccessCodeService` | Single-use hashed access codes | feature/d1-anonymity (Jayathissa) |
-| `service/FeedbackService` | Checks and saves a submission | feature/d1-submission (Geethanjalee) |
-| `analysis` (statistics) | Mean, median, mode, SD, strategies per question type | feature/d2-statistical-analysis (Rathnayake) |
-| `analysis/CommentAnalyzer` | Positive/negative/neutral tagging, keywords | feature/d2-text-analysis (Umanga) |
-| `report` (PDF, HTML) | Report writers | feature/d2-pdf-report (Nethumina) |
-| `report/ChartMaker`, `ReportFileNamer`, `service/ReportService` | Charts and report files | feature/d2-charts-storage (Pathirana) |
-| `notification`, `EmailDeliveryService`, `AlertService`, `AuditService` | Email with retries in a thread, alerts, audit log | feature/d2-email-notification (Tharana) |
-| `QuestionService`, `QuestionFactory`, `DataSeeder` | Question management and first-run data | feature/d2-admin-question-management (Dilshan) |
-| `ApprovalService`, Dean/Lecturer/report-file servlets | Approval workflow | feature/d2-approval-workflow (Nayanananda) |
-| `SessionService`, `SessionCloser`, `ModuleService`, Admin servlets | Administrator features | feature/d2-admin-management (Sithum) |
-| `security/PasswordHasher`, `StaffServlet`, login/logout | Hashed passwords, role checks | feature/d2-staff-security (Bandara) |
-| `static/*.html`, `css`, `js`, `StaticFileServlet` | Web pages | feature/d1-student-ui (Gehara) |
-| `src/test` | 65 JUnit tests | feature/d2-quality-assurance (Munasinghe) |
-
-## Where each lecture technique is used
-
-| Technique (lecture example) | Where in our code |
+| Technology | Purpose |
 |---|---|
-| Inheritance (`InheritanceExample`) | `User` > `Administrator`, `Dean`, `LecturerInCharge`; `Question` > 3 types; `BaseServlet` > `StaffServlet` > `DeanServlet`... |
-| Abstract class | `User`, `Question`, `FeedbackException`, `BaseServlet`, `StaffServlet` |
-| Method overriding, `@Override` (`MethodOverriding`) | `getRole()`, `checkAnswer()`, `handleGet()`, `requiredRole()`, `run()` |
-| Polymorphism and upcasting (`PolymorphismExample`, `Upcasting`) | `question.validate(answer)` for any question type; `for (ReportGenerator g : generators) g.write(...)` |
-| Interfaces (`InterfaceCollision`) | `AnalysisStrategy`, `ReportGenerator`, `NotificationService`, the 11 repositories |
-| `final` (`FinalKeyword`, `FinalArguments`) | `Question.validate()` is final; `CourseModule.code`, `AuditEntry` fields; `final` utility classes |
-| `static` (`StaticModifier`) | `Statistics.mean()`, `PasswordHasher.hash()`, `QuestionFactory.create()`, `AccessCodeService.hash()` |
-| Constructor overloading and chaining (`ConstructorOverloading`, `ConstructorChaining`) | `FeedbackResponse` has two constructors, one calls `this(...)`; subclasses call `super(...)` |
-| `this` (`ThisUsage`) | Every constructor and setter |
-| Private fields with checked setters (`PublicPrivateDifference`) | `User.setEmail()`, `CourseModule.setLevel()`, `Semester` |
-| Packages and access (`PackageAccess01`) | `model`, `service`, `repository`, `web`...; `protected` methods in `Question` and `BaseServlet` |
-| Arrays (`ArrayExample`) | `Statistics` works on `int[]`; `distribution` is `int[6]` |
-| Enums | `Role`, `QuestionType`, `ReportStatus` (with `canMoveTo`), `Sentiment` |
-| Threads with `Runnable` (`ImplementRunnable`) | `EmailSender implements Runnable`, started by `EmailDeliveryService` |
-| Extending `Thread` (`ExtendThreadClass`) | `SessionCloser extends Thread` closes old sessions every minute |
-| `join()` (`ThreadControlDemo`) | `EmailDeliveryService` waits for the email thread when "Resend email" is pressed |
-| `synchronized` (`SynchronizedProgram`) | `AccessCodeService.redeem()` stops two students using one code at once; `AuditService.log()` |
-| Anonymous inner class | Mail `Authenticator` in `SmtpNotificationService` |
-| Lambdas (`->`) | Sorting in `CommentAnalyzer` and `ReportData` |
-| Exceptions | 14 of our own exception classes, `try`/`catch` in every servlet (`BaseServlet`) |
-| Collections | `ArrayList`, `HashMap`, `LinkedHashMap`, `HashSet` |
+| Java | Backend development |
+| HTML | Web page structure |
+| CSS | User interface styling |
+| JavaScript | Frontend functionality |
+| Apache Tomcat | Web server |
+| Jakarta Servlets | Request and response handling |
+| JDBC | Database connectivity |
+| H2 | Default database |
+| MySQL | Optional database |
+| Maven | Project build and dependency management |
+| JUnit | Software testing |
+| Apache NetBeans | Development environment |
+| Git and GitHub | Version control and collaboration |
 
-## Anonymity (brief section 8)
+## System Requirements
 
-* Access codes are random, printed once and stored only as SHA-256 hashes.
-* Using a code only sets `used = TRUE`. The response is saved in another table with a random UUID and
-  the date only. There is no column that links a code to a response.
-* No IP address, browser, student number or time is stored. Comments are shuffled in reports.
-* No report is made with fewer than `app.min-responses` (default 5) responses.
+- Java JDK 17 or newer
+- Apache NetBeans IDE
+- Apache Maven
+- Git
+- Web browser
+- Internet connection for downloading dependencies
 
-## AI use
+## Installation and Setup
 
-Parts of this code were written with help from an AI assistant. Every member has read and can explain
-the files on their own branch (see the AI declaration in the group report).
+### 1. Clone the Repository
+
+Open Git Bash and enter:
+
+```bash
+git clone https://github.com/COMPANYDbyGroupD/COMPANY_D.git
+```
+
+### 2. Open the Project
+
+1. Open Apache NetBeans.
+2. Select File > Open Project.
+3. Open the STUDENTS_FEEDBACK_PROJECT folder containing pom.xml.
+4. Wait for Maven to download the required dependencies.
+
+### 3. Build and Run
+
+1. Right-click the project.
+2. Select Clean and Build.
+3. Select Run.
+
+Main class:
+
+```text
+com.companyd.feedback.Main
+```
+
+### 4. Access the System
+
+Open a web browser and enter:
+
+```text
+http://localhost:8080
+```
+
+If the application is configured to use port 8081, enter:
+
+```text
+http://localhost:8081
+```
+
+## Running with Maven
+
+The application can also be started using:
+
+```bash
+mvn compile exec:java
+```
+
+To build the executable JAR file:
+
+```bash
+mvn clean package
+```
+
+To run the JAR file:
+
+```bash
+java -jar target/studentfeedback-1.0.0.jar
+```
+
+## User Roles
+
+### Administrator
+
+- Manage modules and feedback sessions.
+- Manage feedback questions.
+- Generate student access codes and QR codes.
+- Monitor feedback submissions.
+- Generate feedback reports.
+
+### Student
+
+- Access the feedback form using an access code.
+- Answer feedback questions.
+- Submit anonymous feedback.
+
+### Dean
+
+- View generated feedback reports.
+- Review feedback analysis.
+- Approve reports.
+
+### Lecturer in Charge
+
+- View approved feedback reports.
+- Review student feedback and analysis.
+- Receive reports through email.
+
+## Demo Login Details
+
+| User Role | Username | Demo Password |
+|---|---|---|
+| Administrator | admin | Admin@2026 |
+| Dean | dean | Dean@2026 |
+| Lecturer in Charge | lic.perera | Lic@2026 |
+
+These accounts are provided for local demonstration and testing only.
+
+Students can access the feedback form using a generated access code without creating an account.
+
+## Database
+
+The system uses H2 as the default database. Therefore, a separate database server is not required to run the application.
+
+MySQL can also be used by configuring the database connection settings.
+
+Do not upload real passwords, personal information, or local database files to GitHub.
+
+## Source Code Organisation
+
+| Package | Responsibility |
+|---|---|
+| config | Application configuration |
+| model | System entities and data models |
+| repository | Database operations |
+| service | Business logic |
+| web | Web requests and responses |
+| security | Authentication and access control |
+| analysis | Statistical and comment analysis |
+| report | Report and chart generation |
+| notification | Email notifications |
+| exception | Exception handling |
+| static | HTML, CSS and JavaScript files |
+| src/test | Software testing |
+
+## OOP Concepts Used
+
+| OOP Concept | Implementation |
+|---|---|
+| Classes and Objects | Users, questions, modules and feedback sessions |
+| Encapsulation | Private fields, getters and setters |
+| Inheritance | User and Question class hierarchies |
+| Abstraction | Abstract classes and interfaces |
+| Polymorphism | Question validation and report generation |
+| Method Overriding | User roles and question behaviour |
+| Interfaces | Repositories, analysis and report generators |
+| Constructor Overloading | FeedbackResponse class |
+| Constructor Chaining | this() and super() |
+| Static Members | Statistics and utility methods |
+| Final Keyword | Constants and fixed methods |
+| Exception Handling | Custom exceptions and try-catch blocks |
+| Multithreading | Email delivery and feedback session management |
+| Synchronization | Access code redemption and audit logging |
+| Collections | ArrayList, HashMap and HashSet |
+| Enumerations | User roles, question types and report status |
+| Packages | Organisation of related classes |
+
+## Group Responsibilities
+
+### Group D1
+
+- Application architecture
+- Domain models
+- Database connectivity
+- Student feedback interface
+- Student feedback controller
+- Anonymous access code management
+- Feedback submission and validation
+
+### Group D2
+
+- Administrator functions
+- Statistical analysis
+- Student comment analysis
+- PDF report generation
+- Chart generation
+- Report approval workflow
+- Email notifications
+- Staff authentication
+- Software testing
+
+## Testing
+
+The application includes JUnit tests for testing system components.
+
+To run the tests:
+
+```bash
+mvn test
+```
+
+To generate the coverage report:
+
+```bash
+mvn verify
+```
+
+The JaCoCo coverage report can be found at:
+
+```text
+target/site/jacoco/index.html
+```
+
+## Student Anonymity
+
+The system is designed to protect student anonymity through single-use access codes.
+
+Access codes are stored as hashed values, and feedback responses are stored separately from the access codes. Reports are generated without directly identifying individual students.
+
+The default minimum number of responses required for report generation is five.
+
+## Version Control
+
+Git and GitHub are used to manage source code and group collaboration.
+
+The main branch contains the integrated version of the project. Feature branches are used for individual development tasks.
+
+## AI Declaration
+
+AI assistance was used during project development. Further details are provided in the AI declaration section of the group report.
+
+## Project Information
+
+- Module: EC2493 – Object Oriented Programming
+- Company: Company D
+- Groups: D1 and D2
+- Academic Year: 2026
+- Project: Anonymous Student Feedback System
+- Total Group Members: 20
+
+## Contributors
+
+Developed by the members of Company D as part of the Object Oriented Programming group project.
